@@ -1,0 +1,26 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "GameHub",
+  "mainBinaryName": "GameHub",
+  "version": "3.0.0",
+  "identifier": "app.railway.gamehub",
+  "build": { "frontendDist": "./dist" },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "main",
+        "title": "小游戏大厅",
+        "url": "https://turret-shooter-production.up.railway.app/",
+        "width": 1280,
+        "height": 800,
+        "center": true
+      }
+    ],
+    "security": { "csp": null }
+  },
+  "bundle": {
+    "active": false,
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.png", "icons/icon.ico"]
+  }
+}
