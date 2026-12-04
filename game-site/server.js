@@ -275,8 +275,7 @@ function tickRooms() {
 }
 setInterval(tickRooms, 1000 / 60).unref();
 
-// ========== 控制台：在线人数 / 访问记录（仅管理员，需设置 ADMIN_PASSWORD） ==========
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+// ========== 控制台：在线人数 / 访问记录 ==========
 const VISITS_FILE = path.join(DATA_DIR, 'visits.jsonl');
 const MAX_VISITS = 2000;
 let visits = [];
@@ -304,7 +303,7 @@ function makeLimiter(max) {
     return arr.length > max;
   };
 }
-const trackLimited = makeLimiter(120), adminLoginLimited = makeLimiter(10);
+const trackLimited = makeLimiter(120);
 const cleanIp = (req) => String(req.ip || '').replace(/^::ffff:/, '');
 
 // 在线状态：页面每 30 秒发一次心跳，60 秒内有心跳算在线
@@ -332,45 +331,16 @@ app.post('/api/ping', (req, res) => {
   res.json({ ok: true });
 });
 
-// 管理员登录：Cookie 里放签名令牌（HttpOnly、SameSite=Strict）
-const sha = (x) => crypto.createHash('sha256').update(String(x)).digest();
-const adminSig = (body) => crypto.createHmac('sha256', SECRET + ':admin').update(body).digest('base64url');
-function isAdmin(req) {
-  if (!ADMIN_PASSWORD) return false;
-  const m = /(?:^|;\s*)admin=([^;]+)/.exec(req.headers.cookie || '');
-  if (!m) return false;
-  const [body, sig] = m[1].split('.');
-  if (!body || !sig) return false;
-  const a = Buffer.from(sig), b = Buffer.from(adminSig(body));
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return false;
-  try { return JSON.parse(Buffer.from(body, 'base64url').toString()).e > Date.now(); } catch (e) { return false; }
-}
+// 控制台不设密码：任何知道 /admin 地址的人都能看到（页面和接口都不进搜索引擎、不缓存）
 function adminHeaders(res) {
   res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' });
 }
 app.get('/admin', (req, res) => {
   adminHeaders(res);
-  if (!ADMIN_PASSWORD) return res.status(503).type('text').send('控制台未启用：请先在服务变量里设置 ADMIN_PASSWORD');
-  res.sendFile(path.join(__dirname, 'admin', isAdmin(req) ? 'dashboard.html' : 'login.html'));
-});
-app.post('/api/admin/login', (req, res) => {
-  adminHeaders(res);
-  if (!ADMIN_PASSWORD) return res.status(503).json({ error: '控制台未启用' });
-  if (adminLoginLimited(req)) return res.status(429).json({ error: '尝试太频繁，请一分钟后再试' });
-  const ok = crypto.timingSafeEqual(sha(req.body.password || ''), sha(ADMIN_PASSWORD));
-  if (!ok) return res.status(401).json({ error: '密码错误' });
-  const body = Buffer.from(JSON.stringify({ e: Date.now() + 7 * 24 * 3600 * 1000 })).toString('base64url');
-  res.set('Set-Cookie', `admin=${body}.${adminSig(body)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${7 * 24 * 3600}${req.secure ? '; Secure' : ''}`);
-  res.json({ ok: true });
-});
-app.post('/api/admin/logout', (req, res) => {
-  adminHeaders(res);
-  res.set('Set-Cookie', 'admin=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
-  res.json({ ok: true });
+  res.sendFile(path.join(__dirname, 'admin', 'dashboard.html'));
 });
 app.get('/api/admin/stats', (req, res) => {
   adminHeaders(res);
-  if (!isAdmin(req)) return res.status(401).json({ error: '未登录' });
   const now = Date.now();
   const day = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' });
   const today = day(now);
