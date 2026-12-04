@@ -1626,7 +1626,7 @@ function acctRender() {
   if (fn) { fn.value = n || fn.value; fn.disabled = !!n; }
   if (pn && n) pn.value = n;
 }
-function acctOpen(mode) { acctMode = mode; acctLayout(); document.getElementById('acctModal').classList.add('open'); document.getElementById('acctUser').focus(); }
+function acctOpen(mode) { acctMode = mode; acctLayout(); document.getElementById('acctModal').classList.add('open'); }
 function acctClose() { document.getElementById('acctModal').classList.remove('open'); document.getElementById('acctErr').textContent = ''; }
 function acctToggle() { acctMode = acctMode === 'login' ? 'register' : 'login'; acctLayout(); }
 function acctLayout() {
@@ -1676,6 +1676,23 @@ function acctRequire() { if (location.protocol !== 'file:' && !acctName()) acctO
   send('/api/visit');
   setInterval(() => { if (!document.hidden) send('/api/ping'); }, 30000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) send('/api/ping'); });
+})();
+</script>
+<script>// ========== 控制台快捷键：依次按 P、E（或同时按住）打开 /admin ==========
+(function () {
+  let lastP = 0;
+  const down = {};
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    const t = e.target, tag = t && t.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
+    const k = e.key.toLowerCase();
+    down[k] = true;
+    if (k === 'p') lastP = Date.now();
+    if (k === 'e' && (down['p'] || Date.now() - lastP < 1500)) { lastP = 0; location.href = '/admin'; }
+  });
+  document.addEventListener('keyup', (e) => { down[e.key.toLowerCase()] = false; });
+  window.addEventListener('blur', () => { for (const k in down) down[k] = false; });
 })();
 </script>
 <script>// ========== 论坛功能 ==========

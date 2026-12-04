@@ -18,7 +18,7 @@ td.ua{max-width:360px;overflow:hidden;text-overflow:ellipsis;color:#9ab}
 th{color:#9ab;font-weight:normal}.empty{padding:14px;color:#789}
 #stamp{font-size:12px;color:#789}
 </style></head><body>
-<div class="top"><h1>控制台</h1><div><span id="stamp"></span> <button onclick="out()">退出</button></div></div>
+<div class="top"><h1>控制台</h1><div><span id="stamp"></span></div></div>
 <div class="cards">
   <div class="card"><b id="cOnline">-</b><span>当前在线（网页）</span></div>
   <div class="card"><b id="cRoom">-</b><span>联机炮台玩家</span></div>
@@ -38,7 +38,6 @@ function table(head, rows) {
 }
 async function load() {
   const r = await fetch('/api/admin/stats', { cache: 'no-store' });
-  if (r.status === 401) return location.reload();
   const d = await r.json();
   cOnline.textContent = d.online.length; cRoom.textContent = d.roomPlayers;
   cToday.textContent = d.visitsToday; cIps.textContent = d.uniqueIpsToday; cUsers.textContent = d.registeredUsers;
@@ -47,6 +46,5 @@ async function load() {
   visits.innerHTML = table(['时间', '用户', 'IP', '设备'], d.recent.map(v => ['<td>' + fmt(v.t) + '</td>', '<td>' + (v.name ? esc(v.name) : '<span style="color:#789">游客</span>') + '</td>', '<td>' + esc(v.ip) + '</td>', '<td class="ua" title="' + esc(v.ua) + '">' + esc(v.ua) + '</td>']));
   stamp.textContent = '更新于 ' + fmt(d.now);
 }
-async function out() { await fetch('/api/admin/logout', { method: 'POST' }); location.reload(); }
 load(); setInterval(load, 5000);
 </script></body></html>
