@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>控制台</title>
+<style>
+body{margin:0;background:#090d19;color:#edf4ff;font-family:system-ui,"Microsoft YaHei",sans-serif;padding:20px}
+.top{display:flex;justify-content:space-between;align-items:center;max-width:1100px;margin:0 auto 16px}
+h1{margin:0;font-size:22px;color:#2ed573}
+button{padding:7px 14px;border:1px solid #555;border-radius:8px;background:#1a1a2e;color:#fff;cursor:pointer}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;max-width:1100px;margin:0 auto 20px}
+.card{background:#1a1a2e;border:1px solid #333;border-radius:12px;padding:16px}
+.card b{display:block;font-size:30px;color:#4a9eff}.card span{font-size:13px;color:#9ab}
+section{max-width:1100px;margin:0 auto 22px}
+h2{font-size:16px;margin:0 0 8px;color:#cfe}
+.wrap{overflow-x:auto;background:#1a1a2e;border:1px solid #333;border-radius:12px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid #2a2a40;white-space:nowrap}
+td.ua{max-width:360px;overflow:hidden;text-overflow:ellipsis;color:#9ab}
+th{color:#9ab;font-weight:normal}.empty{padding:14px;color:#789}
+#stamp{font-size:12px;color:#789}
+</style></head><body>
+<div class="top"><h1>控制台</h1><div><span id="stamp"></span> <button onclick="out()">退出</button></div></div>
+<div class="cards">
+  <div class="card"><b id="cOnline">-</b><span>当前在线（网页）</span></div>
+  <div class="card"><b id="cRoom">-</b><span>联机炮台玩家</span></div>
+  <div class="card"><b id="cToday">-</b><span>今日访问次数</span></div>
+  <div class="card"><b id="cIps">-</b><span>今日独立 IP</span></div>
+  <div class="card"><b id="cUsers">-</b><span>注册账号</span></div>
+</div>
+<section><h2>当前在线</h2><div class="wrap" id="online"></div></section>
+<section><h2>联机炮台房间</h2><div class="wrap" id="rooms"></div></section>
+<section><h2>访问记录（最近 200 条）</h2><div class="wrap" id="visits"></div></section>
+<script>
+const esc = (t) => { const d = document.createElement('div'); d.textContent = String(t == null ? '' : t); return d.innerHTML; };
+const fmt = (t) => new Date(t).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false });
+function table(head, rows) {
+  if (!rows.length) return '<div class="empty">暂无</div>';
+  return '<table><tr>' + head.map(h => '<th>' + h + '</th>').join('') + '</tr>' + rows.map(r => '<tr>' + r.join('') + '</tr>').join('') + '</table>';
+}
+async function load() {
+  const r = await fetch('/api/admin/stats', { cache: 'no-store' });
+  if (r.status === 401) return location.reload();
+  const d = await r.json();
+  cOnline.textContent = d.online.length; cRoom.textContent = d.roomPlayers;
+  cToday.textContent = d.visitsToday; cIps.textContent = d.uniqueIpsToday; cUsers.textContent = d.registeredUsers;
+  online.innerHTML = table(['用户', 'IP', '在线时长', '设备'], d.online.map(v => ['<td>' + (v.name ? esc(v.name) : '<span style="color:#789">游客</span>') + '</td>', '<td>' + esc(v.ip) + '</td>', '<td>' + Math.max(1, Math.round((d.now - v.since) / 60000)) + ' 分钟</td>', '<td class="ua" title="' + esc(v.ua) + '">' + esc(v.ua) + '</td>']));
+  rooms.innerHTML = table(['房间', '人数', '玩家'], d.rooms.map(x => ['<td>' + esc(x.id) + '</td>', '<td>' + x.players.length + '/4</td>', '<td>' + esc(x.players.join('、')) + '</td>']));
+  visits.innerHTML = table(['时间', '用户', 'IP', '设备'], d.recent.map(v => ['<td>' + fmt(v.t) + '</td>', '<td>' + (v.name ? esc(v.name) : '<span style="color:#789">游客</span>') + '</td>', '<td>' + esc(v.ip) + '</td>', '<td class="ua" title="' + esc(v.ua) + '">' + esc(v.ua) + '</td>']));
+  stamp.textContent = '更新于 ' + fmt(d.now);
+}
+async function out() { await fetch('/api/admin/logout', { method: 'POST' }); location.reload(); }
+load(); setInterval(load, 5000);
+</script></body></html>

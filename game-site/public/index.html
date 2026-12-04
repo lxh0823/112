@@ -1667,6 +1667,17 @@ function acctRequire() { if (location.protocol !== 'file:' && !acctName()) acctO
   acctRequire();
 })();
 </script>
+<script>// ========== 访问统计（在线人数 / 访问记录） ==========
+(function () {
+  if (location.protocol === 'file:') return;
+  let cid = sessionStorage.getItem('cid');
+  if (!cid) { cid = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 36); sessionStorage.setItem('cid', cid); }
+  const send = (path) => fetch(path, { method: 'POST', keepalive: true, headers: Object.assign({ 'Content-Type': 'application/json' }, window.acctHeaders ? acctHeaders() : {}), body: JSON.stringify({ cid }) }).catch(() => {});
+  send('/api/visit');
+  setInterval(() => { if (!document.hidden) send('/api/ping'); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) send('/api/ping'); });
+})();
+</script>
 <script>// ========== 论坛功能 ==========
 
 function openForum() {
