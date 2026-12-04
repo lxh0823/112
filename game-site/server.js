@@ -275,6 +275,119 @@ function tickRooms() {
 }
 setInterval(tickRooms, 1000 / 60).unref();
 
+// ========== 控制台：在线人数 / 访问记录（仅管理员，需设置 ADMIN_PASSWORD） ==========
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+const VISITS_FILE = path.join(DATA_DIR, 'visits.jsonl');
+const MAX_VISITS = 2000;
+let visits = [];
+try {
+  for (const line of fs.readFileSync(VISITS_FILE, 'utf8').split('\n')) {
+    if (!line) continue;
+    try { visits.push(JSON.parse(line)); } catch (e) {}
+  }
+  visits = visits.slice(-MAX_VISITS);
+} catch (e) {}
+function recordVisit(v) {
+  visits.push(v);
+  fs.appendFile(VISITS_FILE, JSON.stringify(v) + '\n', () => {});
+  if (visits.length > MAX_VISITS * 1.5) {
+    visits = visits.slice(-MAX_VISITS);
+    try { fs.writeFileSync(VISITS_FILE + '.tmp', visits.map(x => JSON.stringify(x)).join('\n') + '\n'); fs.renameSync(VISITS_FILE + '.tmp', VISITS_FILE); } catch (e) {}
+  }
+}
+function makeLimiter(max) {
+  const m = new Map();
+  setInterval(() => { const now = Date.now(); for (const [k, v] of m) if (!v.some(t => now - t < 60000)) m.delete(k); }, 60000).unref();
+  return (req) => {
+    const now = Date.now(), arr = (m.get(req.ip) || []).filter(t => now - t < 60000);
+    arr.push(now); m.set(req.ip, arr);
+    return arr.length > max;
+  };
+}
+const trackLimited = makeLimiter(120), adminLoginLimited = makeLimiter(10);
+const cleanIp = (req) => String(req.ip || '').replace(/^::ffff:/, '');
+
+// 在线状态：页面每 30 秒发一次心跳，60 秒内有心跳算在线
+const presence = new Map();
+const CID_RE = /^[A-Za-z0-9_-]{8,40}$/;
+function touchPresence(req) {
+  const cid = String((req.body && req.body.cid) || '');
+  if (!CID_RE.test(cid)) return null;
+  const now = Date.now(), prev = presence.get(cid);
+  presence.set(cid, { cid, name: userFromReq(req) || '', ip: cleanIp(req), ua: String(req.headers['user-agent'] || '').slice(0, 200), since: prev ? prev.since : now, last: now });
+  return cid;
+}
+setInterval(() => { const now = Date.now(); for (const [k, v] of presence) if (now - v.last > 120000) presence.delete(k); }, 30000).unref();
+app.post('/api/visit', (req, res) => {
+  if (trackLimited(req)) return res.status(429).end();
+  const cid = touchPresence(req);
+  if (!cid) return res.status(400).end();
+  const p = presence.get(cid);
+  recordVisit({ t: Date.now(), ip: p.ip, name: p.name, ua: p.ua, cid: cid.slice(0, 6) });
+  res.json({ ok: true });
+});
+app.post('/api/ping', (req, res) => {
+  if (trackLimited(req)) return res.status(429).end();
+  if (!touchPresence(req)) return res.status(400).end();
+  res.json({ ok: true });
+});
+
+// 管理员登录：Cookie 里放签名令牌（HttpOnly、SameSite=Strict）
+const sha = (x) => crypto.createHash('sha256').update(String(x)).digest();
+const adminSig = (body) => crypto.createHmac('sha256', SECRET + ':admin').update(body).digest('base64url');
+function isAdmin(req) {
+  if (!ADMIN_PASSWORD) return false;
+  const m = /(?:^|;\s*)admin=([^;]+)/.exec(req.headers.cookie || '');
+  if (!m) return false;
+  const [body, sig] = m[1].split('.');
+  if (!body || !sig) return false;
+  const a = Buffer.from(sig), b = Buffer.from(adminSig(body));
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return false;
+  try { return JSON.parse(Buffer.from(body, 'base64url').toString()).e > Date.now(); } catch (e) { return false; }
+}
+function adminHeaders(res) {
+  res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' });
+}
+app.get('/admin', (req, res) => {
+  adminHeaders(res);
+  if (!ADMIN_PASSWORD) return res.status(503).type('text').send('控制台未启用：请先在服务变量里设置 ADMIN_PASSWORD');
+  res.sendFile(path.join(__dirname, 'admin', isAdmin(req) ? 'dashboard.html' : 'login.html'));
+});
+app.post('/api/admin/login', (req, res) => {
+  adminHeaders(res);
+  if (!ADMIN_PASSWORD) return res.status(503).json({ error: '控制台未启用' });
+  if (adminLoginLimited(req)) return res.status(429).json({ error: '尝试太频繁，请一分钟后再试' });
+  const ok = crypto.timingSafeEqual(sha(req.body.password || ''), sha(ADMIN_PASSWORD));
+  if (!ok) return res.status(401).json({ error: '密码错误' });
+  const body = Buffer.from(JSON.stringify({ e: Date.now() + 7 * 24 * 3600 * 1000 })).toString('base64url');
+  res.set('Set-Cookie', `admin=${body}.${adminSig(body)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${7 * 24 * 3600}${req.secure ? '; Secure' : ''}`);
+  res.json({ ok: true });
+});
+app.post('/api/admin/logout', (req, res) => {
+  adminHeaders(res);
+  res.set('Set-Cookie', 'admin=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
+  res.json({ ok: true });
+});
+app.get('/api/admin/stats', (req, res) => {
+  adminHeaders(res);
+  if (!isAdmin(req)) return res.status(401).json({ error: '未登录' });
+  const now = Date.now();
+  const day = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' });
+  const today = day(now);
+  const todays = visits.filter(v => day(v.t) === today);
+  const online = [...presence.values()].filter(v => now - v.last < 60000)
+    .sort((a, b) => a.since - b.since)
+    .map(v => ({ id: v.cid.slice(0, 6), name: v.name, ip: v.ip, ua: v.ua, since: v.since }));
+  const roomList = Object.values(rooms).map(r => ({ id: r.id, players: r.players.map(p => p.name) }));
+  res.json({
+    now, online,
+    rooms: roomList, roomPlayers: roomList.reduce((n, r) => n + r.players.length, 0),
+    visitsToday: todays.length, uniqueIpsToday: new Set(todays.map(v => v.ip)).size,
+    visitsStored: visits.length, registeredUsers: Object.keys(users).length,
+    recent: visits.slice(-200).reverse()
+  });
+});
+
 // ========== 启动（动态端口 + 0.0.0.0） ==========
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, '0.0.0.0', () => {
