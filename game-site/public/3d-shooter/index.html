@@ -146,7 +146,9 @@
 </div>
 
 <!-- Three.js -->
-<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+<script src="three.min.js"></script>
+<script>if (typeof THREE === "undefined") document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"><\/script>');</script>
 <script src="game.js"></script>
+<script>if (typeof startGame === "undefined") window.startGame = function () { alert("3D 引擎加载失败，请检查网络后刷新页面重试"); };</script>
 </body>
 </html>
