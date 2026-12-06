@@ -246,17 +246,14 @@ function spawnEnemy() {
 }
 
 // ========== 射击 ==========
+let mouseHeld = false; // 长按左键连发
+setInterval(() => { if (mouseHeld && gameRunning) shoot(); }, 20); // 射速由 fireRate 限制，不依赖帧率
 function shoot() {
   if (gameOver) return;
-  if (weapon.reloading) return;
-  if (weapon.ammoInMag <= 0) { reload(); return; }
-
   const now = Date.now();
   if (now - weapon.lastShot < weapon.fireRate) return;
   weapon.lastShot = now;
 
-  weapon.ammoInMag--;
-  updateHUD();
 
   // 枪口后坐力动画
   gunGroup.position.z = 0.05;
@@ -366,6 +363,7 @@ function updateParticles() {
 
 // ========== 换弹 ==========
 function reload() {
+  return; // 无限子弹，不需要换弹
   if (weapon.reloading) return;
   if (weapon.ammoInMag === weapon.magSize) return;
   if (weapon.ammoReserve <= 0) return;
@@ -421,16 +419,12 @@ function announceWave(w) {
 // ========== HUD 更新 ==========
 function updateHUD() {
   document.getElementById('healthFill').style.width = (player.health / player.maxHealth * 100) + '%';
-  document.getElementById('ammoCurrent').textContent = weapon.ammoInMag;
-  document.getElementById('ammoTotal').textContent = weapon.ammoReserve;
+  document.getElementById('ammoCurrent').textContent = '∞';
+  document.getElementById('ammoTotal').textContent = '∞';
   document.getElementById('scoreNum').textContent = score;
   document.getElementById('waveNum').textContent = wave;
 
-  if (weapon.ammoInMag <= 0 && !weapon.reloading) {
-    document.getElementById('reloadHint').style.display = 'block';
-  } else if (!weapon.reloading) {
-    document.getElementById('reloadHint').style.display = 'none';
-  }
+  document.getElementById('reloadHint').style.display = 'none';
 }
 
 // ========== 结束游戏 ==========
@@ -458,7 +452,12 @@ function setupInput() {
 
   document.addEventListener('mousedown', e => {
     if (!gameRunning) return;
-    if (e.button === 0) shoot();
+    if (e.button === 0) { mouseHeld = true; shoot(); }
+  });
+  document.addEventListener('mouseup', e => { if (e.button === 0) mouseHeld = false; });
+  window.addEventListener('blur', () => { mouseHeld = false; });
+  document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement !== renderer.domElement) mouseHeld = false;
   });
 
   document.addEventListener('mousemove', e => {

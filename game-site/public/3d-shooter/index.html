@@ -120,7 +120,7 @@
   <button onclick="startGame()">开始游戏</button>
   <div class="controls-info">
     <p><span>WASD</span> 移动 &nbsp;|&nbsp; <span>鼠标</span> 瞄准 &nbsp;|&nbsp; <span>左键</span> 射击</p>
-    <p><span>R</span> 换弹 &nbsp;|&nbsp; <span>Shift</span> 冲刺 &nbsp;|&nbsp; <span>空格</span> 跳跃</p>
+    <p><span>长按左键</span> 连发（无限子弹） &nbsp;|&nbsp; <span>Shift</span> 冲刺 &nbsp;|&nbsp; <span>空格</span> 跳跃</p>
   </div>
 </div>
 
@@ -129,7 +129,7 @@
   <div id="crosshair"><div class="dot"></div></div>
   <div id="healthText">生命值</div>
   <div id="healthBar"><div id="healthFill"></div></div>
-  <div id="ammoHud"><span class="big" id="ammoCurrent">30</span> / <span class="total" id="ammoTotal">90</span></div>
+  <div id="ammoHud"><span class="big" id="ammoCurrent">∞</span> / <span class="total" id="ammoTotal">∞</span></div>
   <div id="reloadHint">按 R 换弹</div>
   <div id="scoreHud">击杀: <span class="num" id="scoreNum">0</span></div>
   <div id="waveHud">第 <span class="num" id="waveNum">1</span> 波</div>
