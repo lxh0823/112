@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<title>植物守卫战</title>
+<title>纸飞机守卫战</title>
 <style>
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;background:#10240f;color:#fff;font:15px system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
@@ -17,7 +17,7 @@
 </head>
 <body>
 <div id="wrap">
-  <div id="bar"><span class="sp" id="info">点击卡片，再点击草地种植；点击掉落的阳光收集</span>
+  <div id="bar"><span class="sp" id="info">点击卡片，再点击格子放置纸飞机；点击掉落的能量收集</span>
     <button id="btnSpeed" type="button">速度 1x</button><button id="btnPause" type="button">暂停</button><button id="btnRestart" type="button">重新开始</button></div>
   <canvas id="c" width="900" height="600"></canvas>
 </div>
@@ -27,12 +27,12 @@
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 const W = 900, H = 600, X0 = 100, Y0 = 110, CW = 88, CH = 96, ROWS = 5, COLS = 9;
 const TYPES = {
-  sunflower: { name: '向日葵', cost: 50,  cd: 7.5, hp: 100 },
-  peashooter:{ name: '豌豆射手', cost: 100, cd: 7.5, hp: 100 },
-  wallnut:   { name: '坚果墙', cost: 50,  cd: 20,  hp: 900 },
-  snow:      { name: '寒冰射手', cost: 175, cd: 7.5, hp: 100 },
-  repeater:  { name: '双发射手', cost: 200, cd: 7.5, hp: 100 },
-  cherry:    { name: '樱桃炸弹', cost: 150, cd: 30,  hp: 100 },
+  sunflower: { name: '能量纸机', cost: 50,  cd: 7.5, hp: 100 },
+  peashooter:{ name: '基础纸机', cost: 100, cd: 7.5, hp: 100 },
+  wallnut:   { name: '厚纸盾', cost: 50,  cd: 20,  hp: 900 },
+  snow:      { name: '冰蓝纸机', cost: 175, cd: 7.5, hp: 100 },
+  repeater:  { name: '双发纸机', cost: 200, cd: 7.5, hp: 100 },
+  cherry:    { name: '炸弹纸机', cost: 150, cd: 30,  hp: 100 },
 };
 const ORDER = ['sunflower', 'peashooter', 'wallnut', 'snow', 'repeater', 'cherry'];
 const ZT = {
@@ -69,7 +69,7 @@ function reset() {
   S.total = S.queue.length;
   selected = null; shovel = false; paused = false;
   document.getElementById('btnPause').textContent = '暂停';
-  info.textContent = '点击卡片，再点击草地种植；点击掉落的阳光收集';
+  info.textContent = '点击卡片，再点击格子放置纸飞机；点击掉落的能量收集';
 }
 
 const cellX = (c) => X0 + c * CW, cellY = (r) => Y0 + r * CH;
@@ -177,34 +177,38 @@ function update(dt) {
 function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
 function circle(x, y, r, fill, stroke) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke(); } }
 
+function plane(len, wing, body, edge, fold) {
+  // 朝右的纸飞机：机身三角 + 机翼折面
+  ctx.lineJoin = 'round'; ctx.lineWidth = 2; ctx.strokeStyle = edge;
+  ctx.fillStyle = fold; ctx.beginPath(); ctx.moveTo(len, 0); ctx.lineTo(-len * 0.6, -wing); ctx.lineTo(-len * 0.35, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = body; ctx.beginPath(); ctx.moveTo(len, 0); ctx.lineTo(-len * 0.6, wing); ctx.lineTo(-len * 0.35, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(len, 0); ctx.lineTo(-len * 0.35, 0); ctx.stroke();
+}
 function drawPlant(type, cx, cy, s = 1, t = 0, bite = 0) {
   ctx.save(); ctx.translate(cx, cy); ctx.scale(s, s);
-  const sway = Math.sin(t * 2.5) * 1.5;
+  const bob = Math.sin(t * 2.5) * 3;
   if (bite > 0) ctx.translate(2, 0);
-  if (type === 'sunflower') {
-    ctx.fillStyle = '#3b8b2b'; ctx.fillRect(-3, 6, 6, 28);
-    for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6 + t * 0.4; circle(Math.cos(a) * 20, -8 + Math.sin(a) * 20 + sway * 0.2, 9, '#ffd23a', '#d9a400'); }
-    circle(0, -8, 14, '#7a4a1b', '#4a2a0c'); circle(-4, -11, 2, '#2b1608'); circle(4, -11, 2, '#2b1608');
-  } else if (type === 'peashooter' || type === 'repeater' || type === 'snow') {
-    const col = type === 'snow' ? '#5ec6e8' : '#4fc23a', dark = type === 'snow' ? '#2b86a8' : '#2c8a1e';
-    ctx.fillStyle = '#3b8b2b'; ctx.fillRect(-3, 8, 6, 26);
-    circle(-12, 24, 9, '#3fa92c'); circle(12, 24, 9, '#3fa92c');
-    circle(-4 + sway * 0.3, -6, 22, col, dark);
-    rr(14, -14, 24, 20, 8); ctx.fillStyle = col; ctx.fill(); ctx.strokeStyle = dark; ctx.lineWidth = 2; ctx.stroke();
-    circle(36, -4, 6, dark);
-    if (type === 'repeater') { rr(10, -26, 22, 14, 6); ctx.fillStyle = col; ctx.fill(); ctx.stroke(); circle(30, -19, 5, dark); }
-    circle(-8, -12, 5, '#fff'); circle(-7, -12, 2.5, '#111');
-    if (type === 'snow') { ctx.fillStyle = '#e8fbff'; ctx.fillRect(-14, -28, 6, 6); ctx.fillRect(-2, -32, 6, 8); ctx.fillRect(8, -28, 6, 6); }
-  } else if (type === 'wallnut') {
-    ctx.fillStyle = '#b97b32'; ctx.strokeStyle = '#7a4c14'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.ellipse(0, 8, 28, 36, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    circle(-9, 0, 6, '#fff'); circle(9, 0, 6, '#fff'); circle(-8, 1, 3, '#111'); circle(10, 1, 3, '#111');
-    ctx.beginPath(); ctx.arc(0, 14, 8, 0.2, Math.PI - 0.2); ctx.strokeStyle = '#5a3208'; ctx.stroke();
-  } else if (type === 'cherry') {
-    ctx.strokeStyle = '#3b8b2b'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-14, 6); ctx.quadraticCurveTo(0, -30, 14, 6); ctx.stroke();
-    circle(-18, 18, 17, '#d8232c', '#8a0f16'); circle(18, 18, 17, '#d8232c', '#8a0f16');
-    circle(-22, 14, 4, '#fff'); circle(14, 14, 4, '#fff'); circle(-21, 14, 2, '#111'); circle(15, 14, 2, '#111');
-    ctx.fillStyle = '#3b8b2b'; ctx.fillRect(-4, -26, 12, 6);
+  ctx.translate(0, bob);
+  if (type === 'sunflower') {            // 能量纸机：金色，头顶发光
+    ctx.save(); ctx.rotate(-0.08); plane(34, 26, '#ffe27a', '#b8860b', '#ffc83a'); ctx.restore();
+    ctx.globalAlpha = 0.5 + Math.sin(t * 4) * 0.2; circle(-6, -30, 8, '#fff3a0'); ctx.globalAlpha = 1; circle(-6, -30, 4, '#ffd23a');
+  } else if (type === 'peashooter') {    // 基础纸机
+    ctx.save(); ctx.rotate(-0.05); plane(36, 26, '#ffffff', '#6b7a8f', '#dfe6ee'); ctx.restore();
+    ctx.fillStyle = '#e53935'; ctx.beginPath(); ctx.moveTo(10, -3); ctx.lineTo(26, 0); ctx.lineTo(10, 3); ctx.closePath(); ctx.fill();
+  } else if (type === 'snow') {          // 冰蓝纸机
+    ctx.save(); ctx.rotate(-0.05); plane(36, 26, '#bfefff', '#2b86a8', '#7fd3f0'); ctx.restore();
+    ctx.fillStyle = '#e8fbff'; for (const [x, y] of [[-14, -26], [-2, -32], [8, -27]]) ctx.fillRect(x, y, 5, 5);
+  } else if (type === 'repeater') {      // 双发纸机：叠两层
+    ctx.save(); ctx.translate(-4, 12); plane(32, 22, '#ffd0d0', '#a63a3a', '#f09a9a'); ctx.restore();
+    ctx.save(); ctx.translate(4, -10); plane(34, 24, '#ffe3e3', '#a63a3a', '#f4aaaa'); ctx.restore();
+  } else if (type === 'wallnut') {       // 厚纸盾：折叠的厚纸团
+    ctx.fillStyle = '#d9b77a'; ctx.strokeStyle = '#8a6a30'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(-26, 38); ctx.lineTo(-30, -6); ctx.lineTo(-10, -34); ctx.lineTo(14, -30); ctx.lineTo(30, -2); ctx.lineTo(26, 38); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#a98a50'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-10, -34); ctx.lineTo(-4, 10); ctx.lineTo(14, -30); ctx.moveTo(-4, 10); ctx.lineTo(-26, 38); ctx.moveTo(-4, 10); ctx.lineTo(26, 38); ctx.stroke();
+  } else if (type === 'cherry') {        // 炸弹纸机：黑色机身 + 引线
+    ctx.save(); ctx.rotate(-0.1); plane(36, 28, '#555b66', '#16181d', '#2e323a'); ctx.restore();
+    ctx.strokeStyle = '#a07040'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-18, -6); ctx.quadraticCurveTo(-24, -22, -12, -28); ctx.stroke();
+    circle(-12, -29, 4 + Math.sin(t * 30) * 1.5, '#ff9b2f');
   }
   ctx.restore();
 }
@@ -275,7 +279,7 @@ function draw() {
     }
     for (const z of S.zombies) if (z.r === r) drawZombie(z);
   }
-  for (const b of S.peas) circle(b.x, b.y, 8, b.ice ? '#8fe3ff' : '#6fdc4c', b.ice ? '#2b86a8' : '#2c8a1e');
+  for (const b of S.peas) { ctx.save(); ctx.translate(b.x, b.y); ctx.fillStyle = b.ice ? '#8fe3ff' : '#fff'; ctx.strokeStyle = b.ice ? '#2b86a8' : '#6b7a8f'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-8, -6); ctx.lineTo(-4, 0); ctx.lineTo(-8, 6); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
   for (const f of S.fx) {
     if (f.boom) { ctx.globalAlpha = Math.max(0, f.t * 2); circle(f.x, f.y, (0.5 - f.t) * 380 + 20, '#ff9b2f'); circle(f.x, f.y, (0.5 - f.t) * 260 + 10, '#ffe27a'); ctx.globalAlpha = 1; }
     else { ctx.globalAlpha = Math.max(0, f.t * 3); circle(f.x, f.y, 10 + (0.4 - f.t) * 30, '#d4f5c0'); ctx.globalAlpha = 1; }
@@ -320,7 +324,7 @@ cv.addEventListener('pointerdown', (e) => {
   if (shovel) { if (S.plants[r][c]) { S.plants[r][c] = null; } shovel = false; return; }
   if (selected) {
     if (plant(r, c, selected)) { if (S.sun < TYPES[selected].cost || S.cd[selected] > 0) selected = null; }
-    else if (!S.plants[r][c]) { info.textContent = S.sun < TYPES[selected].cost ? '阳光不足' : '卡片冷却中'; }
+    else if (!S.plants[r][c]) { info.textContent = S.sun < TYPES[selected].cost ? '能量不足' : '卡片冷却中'; }
   }
 });
 document.addEventListener('keydown', (e) => {
