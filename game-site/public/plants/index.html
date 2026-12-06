@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>植物守卫战</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#10240f;color:#fff;font:15px system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+  #wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:8px}
+  #bar{width:min(100%,calc((100vh - 70px)*1.5));display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap;font-size:13px;color:#cfe8c8}
+  #bar button{border:1px solid #4a7a40;background:#1d3d18;color:#eaffe4;padding:6px 12px;border-radius:8px;cursor:pointer;font:inherit}
+  #bar button:hover{background:#2a5522}
+  #bar .sp{flex:1;text-align:left}
+  canvas{width:min(100%,calc((100vh - 70px)*1.5));aspect-ratio:3/2;border-radius:12px;box-shadow:0 10px 40px #0008;touch-action:none;display:block;background:#6fb04f}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="bar"><span class="sp" id="info">点击卡片，再点击草地种植；点击掉落的阳光收集</span>
+    <button id="btnSpeed" type="button">速度 1x</button><button id="btnPause" type="button">暂停</button><button id="btnRestart" type="button">重新开始</button></div>
+  <canvas id="c" width="900" height="600"></canvas>
+</div>
+<script>
+(() => {
+'use strict';
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const W = 900, H = 600, X0 = 100, Y0 = 110, CW = 88, CH = 96, ROWS = 5, COLS = 9;
+const TYPES = {
+  sunflower: { name: '向日葵', cost: 50,  cd: 7.5, hp: 100 },
+  peashooter:{ name: '豌豆射手', cost: 100, cd: 7.5, hp: 100 },
+  wallnut:   { name: '坚果墙', cost: 50,  cd: 20,  hp: 900 },
+  snow:      { name: '寒冰射手', cost: 175, cd: 7.5, hp: 100 },
+  repeater:  { name: '双发射手', cost: 200, cd: 7.5, hp: 100 },
+  cherry:    { name: '樱桃炸弹', cost: 150, cd: 30,  hp: 100 },
+};
+const ORDER = ['sunflower', 'peashooter', 'wallnut', 'snow', 'repeater', 'cherry'];
+const ZT = {
+  normal: { hp: 200, speed: 14 },
+  cone:   { hp: 560, speed: 14 },
+  bucket: { hp: 1100, speed: 14 },
+  runner: { hp: 260, speed: 26 },
+};
+let S;
+let selected = null, shovel = false, speedMul = 1, paused = false, last = 0;
+const info = document.getElementById('info');
+
+function reset() {
+  S = { sun: 200, plants: [], zombies: [], peas: [], suns: [], fx: [], mowers: [true, true, true, true, true],
+        mowerRun: [null, null, null, null, null], cd: {}, t: 0, skyT: 6, queue: [], spawned: 0, over: false, win: false, flagMsg: 0 };
+  for (const k of ORDER) S.cd[k] = 0;
+  for (let r = 0; r < ROWS; r++) S.plants.push(new Array(COLS).fill(null));
+  // 出怪表：约 3.5 分钟，共 40 只，两次“一大波”
+  let t = 22;
+  const mk = (i) => {
+    const p = i / 40;
+    const x = Math.random();
+    if (p < 0.15) return 'normal';
+    if (p < 0.4) return x < 0.6 ? 'normal' : 'cone';
+    if (p < 0.7) return x < 0.35 ? 'normal' : x < 0.65 ? 'cone' : x < 0.85 ? 'runner' : 'bucket';
+    return x < 0.2 ? 'normal' : x < 0.45 ? 'cone' : x < 0.65 ? 'runner' : 'bucket';
+  };
+  for (let i = 0; i < 40; i++) {
+    const big = i === 20 || i === 39;
+    if (big) { S.queue.push({ t: t + 2, big: true, type: mk(i) }); for (let k = 0; k < 3; k++) S.queue.push({ t: t + 3 + k * 0.6, type: mk(i + k) }); t += 14; i += 3; continue; }
+    S.queue.push({ t, type: mk(i) });
+    t += Math.max(3.2, 8 - i * 0.12);
+  }
+  S.total = S.queue.length;
+  selected = null; shovel = false; paused = false;
+  document.getElementById('btnPause').textContent = '暂停';
+  info.textContent = '点击卡片，再点击草地种植；点击掉落的阳光收集';
+}
+
+const cellX = (c) => X0 + c * CW, cellY = (r) => Y0 + r * CH;
+
+function addSun(x, y, vy, val = 25, targetY) { S.suns.push({ x, y, val, vy, ty: targetY ?? y, life: 9, age: 0 }); }
+
+function plant(r, c, type) {
+  const T = TYPES[type];
+  if (S.over || S.plants[r][c] || S.sun < T.cost || S.cd[type] > 0) return false;
+  S.sun -= T.cost; S.cd[type] = T.cd;
+  const p = { type, r, c, hp: T.hp, max: T.hp, t: 0, shots: 0, fuse: type === 'cherry' ? 1 : 0, bite: 0 };
+  if (type === 'sunflower') p.t = 4;
+  S.plants[r][c] = p;
+  return true;
+}
+
+function spawnZombie(type, row) {
+  const r = row ?? Math.floor(Math.random() * ROWS), Z = ZT[type];
+  S.zombies.push({ type, r, x: W + 30, hp: Z.hp, max: Z.hp, slow: 0, eating: null, wob: Math.random() * 6 });
+}
+
+function zombieAhead(r, x) { return S.zombies.some((z) => z.r === r && z.x > x && z.x < W + 10 && z.hp > 0); }
+
+function update(dt) {
+  if (S.over) return;
+  S.t += dt;
+  // 出怪
+  while (S.queue.length && S.queue[0].t <= S.t) {
+    const q = S.queue.shift(); S.spawned++;
+    spawnZombie(q.type);
+    if (q.big) S.flagMsg = 3;
+  }
+  S.flagMsg = Math.max(0, S.flagMsg - dt);
+  // 天降阳光
+  S.skyT -= dt;
+  if (S.skyT <= 0) { S.skyT = 7 + Math.random() * 3; const x = X0 + 30 + Math.random() * (COLS * CW - 60); addSun(x, -20, 40, 25, Y0 + 40 + Math.random() * (ROWS * CH - 80)); }
+  for (const k of ORDER) S.cd[k] = Math.max(0, S.cd[k] - dt);
+  // 植物
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const p = S.plants[r][c]; if (!p) continue;
+    p.bite = Math.max(0, p.bite - dt);
+    const px = cellX(c) + CW / 2;
+    if (p.type === 'sunflower') { p.t -= dt; if (p.t <= 0) { p.t = 8; addSun(px + (Math.random() * 20 - 10), cellY(r) + 20, 0, 25, cellY(r) + CH - 30); } }
+    else if (p.type === 'peashooter' || p.type === 'snow' || p.type === 'repeater') {
+      p.t -= dt;
+      const ahead = zombieAhead(r, px - 10);
+      if (p.t <= 0 && ahead) { p.t = 1.4; p.shots = p.type === 'repeater' ? 2 : 1; p.gap = 0; }
+      if (p.shots > 0) { p.gap -= dt; if (p.gap <= 0) { p.shots--; p.gap = 0.18; S.peas.push({ x: px + 24, y: cellY(r) + 32, r, ice: p.type === 'snow' }); } }
+    } else if (p.type === 'cherry') {
+      p.fuse -= dt;
+      if (p.fuse <= 0) {
+        for (const z of S.zombies) if (Math.abs(z.r - r) <= 1 && Math.abs(z.x - px) < CW * 1.6) z.hp -= 1800;
+        S.fx.push({ x: px, y: cellY(r) + CH / 2, t: 0.5, boom: true });
+        S.plants[r][c] = null;
+      }
+    }
+  }
+  // 豌豆
+  for (const b of S.peas) {
+    b.x += 330 * dt;
+    for (const z of S.zombies) if (z.r === b.r && z.hp > 0 && Math.abs(z.x - b.x) < 18) {
+      z.hp -= 20; if (b.ice) z.slow = 4; b.dead = true; S.fx.push({ x: b.x, y: b.y, t: 0.18 }); break;
+    }
+  }
+  S.peas = S.peas.filter((b) => !b.dead && b.x < W + 20);
+  // 僵尸
+  for (const z of S.zombies) {
+    if (z.hp <= 0) continue;
+    z.slow = Math.max(0, z.slow - dt);
+    const c = Math.floor((z.x - X0 + 10) / CW);
+    const target = c >= 0 && c < COLS ? S.plants[z.r][c] : null;
+    if (target && z.x - (cellX(c) + CW / 2) < 28) {
+      target.hp -= 80 * dt; target.bite = 0.15; z.eating = target;
+      if (target.hp <= 0) { S.plants[z.r][c] = null; z.eating = null; }
+    } else {
+      z.eating = null;
+      z.x -= ZT[z.type].speed * (z.slow > 0 ? 0.5 : 1) * dt;
+    }
+    // 割草机 / 失败
+    if (z.x < X0 - 22) {
+      if (S.mowers[z.r]) { S.mowers[z.r] = false; S.mowerRun[z.r] = 30; }
+      else if (!S.mowerRun[z.r]) { S.over = true; S.win = false; }
+    }
+  }
+  for (let r = 0; r < ROWS; r++) if (S.mowerRun[r] !== null) {
+    S.mowerRun[r] += 420 * dt;
+    for (const z of S.zombies) if (z.r === r && Math.abs(z.x - S.mowerRun[r]) < 30) z.hp = 0;
+    if (S.mowerRun[r] > W + 40) S.mowerRun[r] = null;
+  }
+  for (const z of S.zombies) if (z.hp <= 0 && !z.dead) { z.dead = true; S.fx.push({ x: z.x, y: cellY(z.r) + 50, t: 0.4 }); }
+  S.zombies = S.zombies.filter((z) => !z.dead);
+  // 阳光
+  for (const s of S.suns) {
+    s.age += dt; s.life -= dt;
+    if (s.y < s.ty) s.y = Math.min(s.ty, s.y + s.vy * dt); else if (s.vy === 0) s.y = s.ty;
+    if (s.fly) { s.x += (60 - s.x) * Math.min(1, dt * 8); s.y += (28 - s.y) * Math.min(1, dt * 8); if (Math.abs(s.x - 60) + Math.abs(s.y - 28) < 14) { S.sun += s.val; s.gone = true; } }
+  }
+  S.suns = S.suns.filter((s) => !s.gone && (s.fly || s.life > 0));
+  for (const f of S.fx) f.t -= dt;
+  S.fx = S.fx.filter((f) => f.t > 0);
+  if (!S.queue.length && !S.zombies.length) { S.over = true; S.win = true; }
+}
+
+// ---------- 绘制 ----------
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+function circle(x, y, r, fill, stroke) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke(); } }
+
+function drawPlant(type, cx, cy, s = 1, t = 0, bite = 0) {
+  ctx.save(); ctx.translate(cx, cy); ctx.scale(s, s);
+  const sway = Math.sin(t * 2.5) * 1.5;
+  if (bite > 0) ctx.translate(2, 0);
+  if (type === 'sunflower') {
+    ctx.fillStyle = '#3b8b2b'; ctx.fillRect(-3, 6, 6, 28);
+    for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6 + t * 0.4; circle(Math.cos(a) * 20, -8 + Math.sin(a) * 20 + sway * 0.2, 9, '#ffd23a', '#d9a400'); }
+    circle(0, -8, 14, '#7a4a1b', '#4a2a0c'); circle(-4, -11, 2, '#2b1608'); circle(4, -11, 2, '#2b1608');
+  } else if (type === 'peashooter' || type === 'repeater' || type === 'snow') {
+    const col = type === 'snow' ? '#5ec6e8' : '#4fc23a', dark = type === 'snow' ? '#2b86a8' : '#2c8a1e';
+    ctx.fillStyle = '#3b8b2b'; ctx.fillRect(-3, 8, 6, 26);
+    circle(-12, 24, 9, '#3fa92c'); circle(12, 24, 9, '#3fa92c');
+    circle(-4 + sway * 0.3, -6, 22, col, dark);
+    rr(14, -14, 24, 20, 8); ctx.fillStyle = col; ctx.fill(); ctx.strokeStyle = dark; ctx.lineWidth = 2; ctx.stroke();
+    circle(36, -4, 6, dark);
+    if (type === 'repeater') { rr(10, -26, 22, 14, 6); ctx.fillStyle = col; ctx.fill(); ctx.stroke(); circle(30, -19, 5, dark); }
+    circle(-8, -12, 5, '#fff'); circle(-7, -12, 2.5, '#111');
+    if (type === 'snow') { ctx.fillStyle = '#e8fbff'; ctx.fillRect(-14, -28, 6, 6); ctx.fillRect(-2, -32, 6, 8); ctx.fillRect(8, -28, 6, 6); }
+  } else if (type === 'wallnut') {
+    ctx.fillStyle = '#b97b32'; ctx.strokeStyle = '#7a4c14'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(0, 8, 28, 36, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    circle(-9, 0, 6, '#fff'); circle(9, 0, 6, '#fff'); circle(-8, 1, 3, '#111'); circle(10, 1, 3, '#111');
+    ctx.beginPath(); ctx.arc(0, 14, 8, 0.2, Math.PI - 0.2); ctx.strokeStyle = '#5a3208'; ctx.stroke();
+  } else if (type === 'cherry') {
+    ctx.strokeStyle = '#3b8b2b'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-14, 6); ctx.quadraticCurveTo(0, -30, 14, 6); ctx.stroke();
+    circle(-18, 18, 17, '#d8232c', '#8a0f16'); circle(18, 18, 17, '#d8232c', '#8a0f16');
+    circle(-22, 14, 4, '#fff'); circle(14, 14, 4, '#fff'); circle(-21, 14, 2, '#111'); circle(15, 14, 2, '#111');
+    ctx.fillStyle = '#3b8b2b'; ctx.fillRect(-4, -26, 12, 6);
+  }
+  ctx.restore();
+}
+
+function drawZombie(z) {
+  const x = z.x, y = cellY(z.r) + CH - 16, walk = Math.sin(S.t * (z.type === 'runner' ? 9 : 4) + z.wob);
+  ctx.save(); ctx.translate(x, y);
+  if (z.slow > 0) ctx.filter = 'hue-rotate(160deg) saturate(1.2)';
+  ctx.fillStyle = '#4a4a5e'; ctx.fillRect(-10 + walk * 3, -22, 9, 22); ctx.fillRect(2 - walk * 3, -22, 9, 22);   // 腿
+  rr(-16, -64, 32, 44, 6); ctx.fillStyle = '#6b7a8f'; ctx.fill();                                                    // 衣服
+  ctx.fillStyle = '#8fb08a'; ctx.save(); ctx.translate(-14, -54); ctx.rotate(z.eating ? -1.3 + walk * 0.2 : -1.0); ctx.fillRect(-26, -4, 28, 8); ctx.restore();  // 手
+  circle(0, -78, 17, '#9bc28f', '#587a50');
+  circle(-6, -80, 4.5, '#fff'); circle(6, -80, 4, '#fff'); circle(-7, -80, 2, '#a00'); circle(5, -80, 2, '#a00');
+  ctx.strokeStyle = '#3a2a2a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-7, -70); ctx.lineTo(7, -70); ctx.stroke();
+  if (z.type === 'cone') { ctx.fillStyle = '#ef7b22'; ctx.beginPath(); ctx.moveTo(-14, -90); ctx.lineTo(0, -122); ctx.lineTo(14, -90); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillRect(-9, -104, 18, 4); }
+  if (z.type === 'bucket') { rr(-16, -108, 32, 26, 4); ctx.fillStyle = '#9aa2ad'; ctx.fill(); ctx.strokeStyle = '#5b626c'; ctx.stroke(); ctx.fillStyle = '#6b727c'; ctx.fillRect(-16, -94, 32, 4); }
+  if (z.type === 'runner') { ctx.fillStyle = '#c0392b'; ctx.fillRect(-18, -92, 36, 8); }
+  ctx.filter = 'none';
+  if (z.hp < z.max) { ctx.fillStyle = '#0006'; ctx.fillRect(-18, -128, 36, 5); ctx.fillStyle = '#e74c3c'; ctx.fillRect(-18, -128, 36 * Math.max(0, z.hp / z.max), 5); }
+  ctx.restore();
+}
+
+function draw() {
+  // 草地
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { ctx.fillStyle = (r + c) % 2 ? '#78b955' : '#6aab48'; ctx.fillRect(cellX(c), cellY(r), CW, CH); }
+  ctx.fillStyle = '#4c7a35'; ctx.fillRect(0, 0, W, Y0); ctx.fillRect(0, Y0, X0, ROWS * CH);
+  ctx.fillStyle = '#3b6128'; ctx.fillRect(0, Y0 - 4, W, 4);
+  // 阳光计数
+  rr(8, 8, 96, 40, 10); ctx.fillStyle = '#2b4a1e'; ctx.fill();
+  drawSunIcon(30, 28, 12);
+  ctx.fillStyle = '#ffe566'; ctx.font = 'bold 20px system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(Math.floor(S.sun), 50, 29);
+  // 卡片
+  ORDER.forEach((k, i) => {
+    const x = 116 + i * 82, T = TYPES[k], can = S.sun >= T.cost && S.cd[k] <= 0;
+    rr(x, 6, 74, 94, 8); ctx.fillStyle = selected === k ? '#fff3a0' : '#3a5c2a'; ctx.fill(); ctx.strokeStyle = selected === k ? '#ffd23a' : '#243d19'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.save(); ctx.beginPath(); ctx.rect(x, 6, 74, 94); ctx.clip();
+    drawPlant(k, x + 37, 52, 0.62, 0);
+    ctx.fillStyle = can ? '#000' : '#444'; ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = selected === k ? '#222' : '#fff';
+    ctx.fillText(T.name, x + 37, 82); ctx.fillStyle = '#ffe566'; if (selected === k) ctx.fillStyle = '#7a5a00'; ctx.fillText(T.cost, x + 37, 94);
+    if (!can) { ctx.fillStyle = '#0008'; ctx.fillRect(x, 6, 74, 94); }
+    if (S.cd[k] > 0) { ctx.fillStyle = '#000a'; ctx.fillRect(x, 6, 74, 94 * (S.cd[k] / T.cd)); }
+    ctx.restore();
+  });
+  // 铲子
+  rr(116 + 6 * 82, 6, 74, 94, 8); ctx.fillStyle = shovel ? '#fff3a0' : '#5a4a2a'; ctx.fill(); ctx.strokeStyle = '#2b2312'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.font = '34px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText('⛏', 116 + 6 * 82 + 37, 44); ctx.font = 'bold 13px system-ui'; ctx.fillStyle = shovel ? '#222' : '#fff'; ctx.fillText('铲子', 116 + 6 * 82 + 37, 82);
+  // 进度
+  const prog = S.total ? 1 - (S.queue.length + S.zombies.length) / S.total : 0;
+  rr(W - 140, 14, 128, 14, 7); ctx.fillStyle = '#0006'; ctx.fill(); rr(W - 140, 14, Math.max(8, 128 * prog), 14, 7); ctx.fillStyle = '#c0392b'; ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.font = '12px system-ui'; ctx.textAlign = 'right'; ctx.fillText('僵尸进攻 ' + Math.round(prog * 100) + '%', W - 12, 46);
+  // 割草机
+  for (let r = 0; r < ROWS; r++) {
+    const run = S.mowerRun[r];
+    if (S.mowers[r] || run !== null) {
+      const mx = run !== null ? run : 36, my = cellY(r) + CH - 28;
+      rr(mx - 20, my - 14, 40, 22, 5); ctx.fillStyle = '#d33'; ctx.fill(); circle(mx - 12, my + 10, 7, '#222'); circle(mx + 12, my + 10, 7, '#222'); ctx.fillStyle = '#888'; ctx.fillRect(mx + 12, my - 22, 4, 12);
+    }
+  }
+  // 按行绘制植物和僵尸
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const p = S.plants[r][c]; if (!p) continue;
+      const cx = cellX(c) + CW / 2, cy = cellY(r) + CH / 2 + 4;
+      ctx.fillStyle = '#0003'; ctx.beginPath(); ctx.ellipse(cx, cellY(r) + CH - 12, 28, 9, 0, 0, Math.PI * 2); ctx.fill();
+      const pulse = p.type === 'cherry' ? 1 + Math.sin(S.t * 20) * 0.12 : 1;
+      drawPlant(p.type, cx, cy, pulse, S.t + c, p.bite);
+      if (p.hp < p.max) { ctx.fillStyle = '#0006'; ctx.fillRect(cx - 22, cellY(r) + 4, 44, 5); ctx.fillStyle = '#7ed957'; ctx.fillRect(cx - 22, cellY(r) + 4, 44 * Math.max(0, p.hp / p.max), 5); }
+    }
+    for (const z of S.zombies) if (z.r === r) drawZombie(z);
+  }
+  for (const b of S.peas) circle(b.x, b.y, 8, b.ice ? '#8fe3ff' : '#6fdc4c', b.ice ? '#2b86a8' : '#2c8a1e');
+  for (const f of S.fx) {
+    if (f.boom) { ctx.globalAlpha = Math.max(0, f.t * 2); circle(f.x, f.y, (0.5 - f.t) * 380 + 20, '#ff9b2f'); circle(f.x, f.y, (0.5 - f.t) * 260 + 10, '#ffe27a'); ctx.globalAlpha = 1; }
+    else { ctx.globalAlpha = Math.max(0, f.t * 3); circle(f.x, f.y, 10 + (0.4 - f.t) * 30, '#d4f5c0'); ctx.globalAlpha = 1; }
+  }
+  for (const s of S.suns) drawSunIcon(s.x, s.y, 20, s.age);
+  // 悬停预览
+  if (selected && hover && hover.r >= 0 && !S.plants[hover.r][hover.c]) { ctx.globalAlpha = 0.5; drawPlant(selected, cellX(hover.c) + CW / 2, cellY(hover.r) + CH / 2 + 4, 1, 0); ctx.globalAlpha = 1; }
+  if (S.flagMsg > 0) { ctx.globalAlpha = Math.min(1, S.flagMsg); ctx.fillStyle = '#e53935'; ctx.font = 'bold 54px system-ui'; ctx.textAlign = 'center'; ctx.strokeStyle = '#000'; ctx.lineWidth = 6; ctx.strokeText('一大波僵尸正在靠近!', W / 2, H / 2); ctx.fillText('一大波僵尸正在靠近!', W / 2, H / 2); ctx.globalAlpha = 1; }
+  if (S.over) {
+    ctx.fillStyle = '#000b'; ctx.fillRect(0, 0, W, H); ctx.textAlign = 'center'; ctx.fillStyle = S.win ? '#ffe566' : '#ff6b6b'; ctx.font = 'bold 56px system-ui';
+    ctx.fillText(S.win ? '🎉 守住了!' : '僵尸吃掉了你的脑子', W / 2, H / 2 - 20);
+    ctx.fillStyle = '#fff'; ctx.font = '22px system-ui'; ctx.fillText('点击画面或“重新开始”再来一局', W / 2, H / 2 + 34);
+  }
+  if (paused && !S.over) { ctx.fillStyle = '#0008'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#fff'; ctx.font = 'bold 44px system-ui'; ctx.textAlign = 'center'; ctx.fillText('已暂停', W / 2, H / 2); }
+}
+function drawSunIcon(x, y, r, age = 0) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(age * 0.8);
+  for (let i = 0; i < 10; i++) { ctx.rotate(Math.PI / 5); ctx.fillStyle = '#ffd23a'; ctx.fillRect(-2, r * 0.9, 4, r * 0.5); }
+  circle(0, 0, r, '#ffe566', '#e0a800'); ctx.restore();
+}
+
+// ---------- 输入 ----------
+let hover = null;
+function pos(e) { const b = cv.getBoundingClientRect(); return { x: (e.clientX - b.left) * W / b.width, y: (e.clientY - b.top) * H / b.height }; }
+function cellAt(p) { const c = Math.floor((p.x - X0) / CW), r = Math.floor((p.y - Y0) / CH); return (c >= 0 && c < COLS && r >= 0 && r < ROWS) ? { r, c } : { r: -1, c: -1 }; }
+cv.addEventListener('pointermove', (e) => { hover = cellAt(pos(e)); });
+cv.addEventListener('pointerleave', () => { hover = null; });
+cv.addEventListener('pointerdown', (e) => {
+  const p = pos(e);
+  if (S.over) { reset(); return; }
+  if (paused) return;
+  // 收集阳光（优先）
+  for (let i = S.suns.length - 1; i >= 0; i--) { const s = S.suns[i]; if (!s.fly && Math.hypot(p.x - s.x, p.y - s.y) < 32) { s.fly = true; return; } }
+  // 卡片 / 铲子
+  if (p.y < Y0) {
+    const i = Math.floor((p.x - 116) / 82);
+    if (i >= 0 && i < ORDER.length && p.x - 116 - i * 82 < 74) { const k = ORDER[i]; if (selected === k) selected = null; else { selected = k; shovel = false; } }
+    else if (i === ORDER.length && p.x - 116 - i * 82 < 74) { shovel = !shovel; selected = null; }
+    return;
+  }
+  const { r, c } = cellAt(p); if (r < 0) return;
+  if (shovel) { if (S.plants[r][c]) { S.plants[r][c] = null; } shovel = false; return; }
+  if (selected) {
+    if (plant(r, c, selected)) { if (S.sun < TYPES[selected].cost || S.cd[selected] > 0) selected = null; }
+    else if (!S.plants[r][c]) { info.textContent = S.sun < TYPES[selected].cost ? '阳光不足' : '卡片冷却中'; }
+  }
+});
+document.addEventListener('keydown', (e) => {
+  const n = parseInt(e.key, 10); if (n >= 1 && n <= 6) { selected = selected === ORDER[n - 1] ? null : ORDER[n - 1]; shovel = false; }
+  if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') togglePause();
+});
+function togglePause() { if (S.over) return; paused = !paused; document.getElementById('btnPause').textContent = paused ? '继续' : '暂停'; }
+document.getElementById('btnPause').onclick = togglePause;
+document.getElementById('btnRestart').onclick = () => reset();
+document.getElementById('btnSpeed').onclick = (e) => { speedMul = speedMul === 1 ? 2 : 1; e.target.textContent = '速度 ' + speedMul + 'x'; };
+
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!paused) update(dt * speedMul);
+  draw();
+}
+reset();
+window.__pvz = { get S() { return S; }, plant, spawnZombie, update, reset, TYPES, ZT, setSun: (v) => { S.sun = v; }, clearCd: () => { for (const k of ORDER) S.cd[k] = 0; } };
+requestAnimationFrame((t) => { last = t; loop(t); });
+})();
+</script>
+</body>
+</html>
