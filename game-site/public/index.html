@@ -231,6 +231,7 @@ body { background: radial-gradient(ellipse at 52% -18%, #24395f 0, transparent 5
 .acct-box .acct-show input { width: auto; margin: 0; }
 #acctErr { color: #ff6b6b; font-size: 13px; min-height: 18px; margin-bottom: 6px; }
 </style>
+<style>body.in-frame .version-tag, body.in-frame .notice-board { display: none !important; }</style>
 </head>
 <body>
 <div id="acctModal">
@@ -377,6 +378,7 @@ body { background: radial-gradient(ellipse at 52% -18%, #24395f 0, transparent 5
 <script src="/socket.io/socket.io.js"></script>
 <script>// ========== 页面切换 ==========
 function showPage(pageId) {
+  document.body.classList.toggle('in-frame', pageId === 'game3dPage');
   const pages = ['lobby', 'forum', 'turret-lobby', 'turret-game', 'gameArea', 'localPracticePage', 'game3dPage'];
   pages.forEach(p => {
     document.getElementById(p).classList.toggle('page-hidden', p !== pageId);
