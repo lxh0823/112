@@ -331,16 +331,39 @@ app.post('/api/ping', (req, res) => {
   res.json({ ok: true });
 });
 
-// 控制台不设密码：任何知道 /admin 地址的人都能看到（页面和接口都不进搜索引擎、不缓存）
+// 控制台需要登录：账号密码来自环境变量 ADMIN_USER / ADMIN_PASS（HTTP Basic）；未设置则一律拒绝
+const adminFails = new Map();
+function sha(x) { return crypto.createHash('sha256').update(String(x)).digest(); }
 function adminHeaders(res) {
   res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' });
 }
-app.get('/admin', (req, res) => {
+function adminAuth(req, res, next) {
   adminHeaders(res);
+  const U = process.env.ADMIN_USER, P = process.env.ADMIN_PASS;
+  if (!U || !P) return res.status(503).type('text').send('控制台未配置账号密码');
+  const ip = req.ip;
+  const f = adminFails.get(ip);
+  if (f && f.n >= 8 && Date.now() - f.t < 10 * 60 * 1000) return res.status(429).type('text').send('尝试次数过多，请稍后再试');
+  const h = req.headers.authorization || '';
+  let ok = false;
+  if (h.startsWith('Basic ')) {
+    const raw = Buffer.from(h.slice(6), 'base64').toString('utf8');
+    const i = raw.indexOf(':');
+    if (i >= 0) {
+      const okU = crypto.timingSafeEqual(sha(raw.slice(0, i)), sha(U));
+      const okP = crypto.timingSafeEqual(sha(raw.slice(i + 1)), sha(P));
+      ok = okU && okP;
+    }
+  }
+  if (ok) { adminFails.delete(ip); return next(); }
+  if (h) adminFails.set(ip, { n: (f && Date.now() - f.t < 10 * 60 * 1000 ? f.n : 0) + 1, t: Date.now() });
+  res.set('WWW-Authenticate', 'Basic realm="Console", charset="UTF-8"');
+  res.status(401).type('text').send('需要登录');
+}
+app.get('/admin', adminAuth, (req, res) => {
   res.sendFile(path.join(__dirname, 'admin', 'dashboard.html'));
 });
-app.get('/api/admin/stats', (req, res) => {
-  adminHeaders(res);
+app.get('/api/admin/stats', adminAuth, (req, res) => {
   const now = Date.now();
   const day = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' });
   const today = day(now);
