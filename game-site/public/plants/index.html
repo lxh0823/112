@@ -74,7 +74,7 @@
     cards.forEach(c=>{const el=document.createElement('button');el.type='button';el.className='choice'+(deck.some(x=>x.id===c.id)?' selected':'');el.innerHTML=`<div class="em">${c.icon}</div><h3>${c.name}</h3><small>${c.desc}</small><span class="cost">⚡ ${c.cost}</span>`;el.onclick=()=>{if(deck.some(x=>x.id===c.id)){deck=deck.filter(x=>x.id!==c.id)}else if(deck.length<5){deck.push(c)}else{toast('机队最多带 5 张战术卡');return}renderChoices()};root.appendChild(el)});
     $('selectedCount').textContent=deck.length;$('startBtn').disabled=deck.length!==5;$('startBtn').textContent=deck.length===5?`✈️ 机队就绪，出击第 ${level} 关`:'选择 5 张卡后出击';
   }
-  function reset(){
+  function reset(){window.__t0=Date.now();
     units=[];zombies=[];shots=[];particles=[];orbs=[];floaters=[];fusionRings=[];zapLines=[];energy=200;score=0;wave=0;spawned=0;spawnGoal=0;spawnTimer=0;waveTimer=1;gameTime=0;combo=0;comboTimer=0;shake=0;speed=1;zombieSeq=0;gameOver=false;won=false;paused=false;running=true;window.activeCard=null;tractor.fill(true);cards.forEach(c=>cooldowns[c.id]=0);
     $('deckOverlay').classList.add('hidden');$('endOverlay').classList.add('hidden');$('pauseBtn').textContent='暂停';$('speedBtn').textContent='速度 1×';updateHud();renderHand();toast(`第 ${level} 关 · ${cfg().name}`);
   }
@@ -143,7 +143,7 @@
     if(window.activeCard&&!paused){ctx.strokeStyle='#72f2ff';ctx.lineWidth=2;ctx.setLineDash([7,5]);for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){const x=BOARD_X+c*CELL_W,y=BOARD_Y+r*CELL_H;ctx.strokeRect(x+4,y+4,CELL_W-9,CELL_H-9)}ctx.setLineDash([])}
     ctx.restore();if(paused&&running&&!gameOver){ctx.fillStyle='#03101a88';ctx.fillRect(0,0,W,H);ctx.fillStyle='#e9faff';ctx.font='900 38px sans-serif';ctx.textAlign='center';ctx.shadowColor='#4ee7ff';ctx.shadowBlur=18;ctx.fillText('⏸ 战场暂停',W/2,H/2);ctx.shadowBlur=0}
   }
-  function endGame(victory){gameOver=true;paused=true;running=false;won=victory;const final=level>=MAXLV,C=cfg();if(victory)saveUnlock(Math.min(MAXLV,level+1));
+  function endGame(victory){try{parent.postMessage({type:'ptsRound',game:'plants',score:0,win:victory,dur:(Date.now()-(window.__t0||Date.now()-60000))/1000},'*')}catch(e){}gameOver=true;paused=true;running=false;won=victory;const final=level>=MAXLV,C=cfg();if(victory)saveUnlock(Math.min(MAXLV,level+1));
     $('endIcon').textContent=victory?(final?'👑':'🏆'):'💥';$('endTitle').textContent=victory?(final?'通关！天空吞噬者被击落':`第 ${level} 关通过`):'防线失守';
     $('endText').textContent=victory?(final?`你击落了 ${score} 架敌机，击败最终 BOSS，守住了整片天空。`:`你击落了 ${score} 架敌机，通过「${C.name}」。下一关：${LEVELS[level].name}。`):`你击落了 ${score} 架敌机，敌群突破了防线。调整机队再试一次！`;
     $('endAgainBtn').textContent=victory?(final?'重玩最终关':'下一关 ▶'):'再战本关';$('endOverlay').classList.remove('hidden')}

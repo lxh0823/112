@@ -429,6 +429,7 @@ function updateHUD() {
 
 // ========== 结束游戏 ==========
 function endGame() {
+  try { parent.postMessage({ type: 'ptsRound', game: 'shooter3d', score: score, win: false, dur: (Date.now() - (window.__t0 || Date.now() - 60000)) / 1000 }, '*'); } catch (e) {}
   gameOver = true;
   gameRunning = false;
   document.exitPointerLock();
@@ -636,6 +637,7 @@ function animate() {
 
 // ========== 开始游戏 ==========
 function startGame() {
+  window.__t0 = Date.now();
   document.getElementById('startScreen').style.display = 'none';
   document.getElementById('hud').style.display = 'block';
 
