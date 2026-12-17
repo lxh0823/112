@@ -1,4 +1,4 @@
-const CACHE = 'game-hub-v17';
+const CACHE = 'game-hub-v18';
 const SHELL = ['/', '/manifest.webmanifest', '/app-icon-192.png', '/app-icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
