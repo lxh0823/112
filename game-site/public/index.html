@@ -230,6 +230,13 @@ body { background: radial-gradient(ellipse at 52% -18%, #24395f 0, transparent 5
 .acct-box .acct-switch { display: block; margin: 12px auto 0; background: none; border: 0; color: #9ab; cursor: pointer; font-size: 13px; }
 #acctModal .acct-show { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #9ab; margin-bottom: 8px; cursor: pointer; }
 .acct-box .acct-show input { width: auto; margin: 0; }
+#acctModal .acct-close { float: right; margin: -10px -10px 0 0; width: 30px; height: 30px; border: 0; background: none; color: #9ab; font-size: 22px; cursor: pointer; line-height: 1; }
+#acctHint { font-size: 13px; color: #9ab; text-align: center; margin: -6px 0 12px; line-height: 1.5; }
+#acctHint:empty { display: none; }
+html { -webkit-text-size-adjust: 100%; }
+body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button, canvas, .hub, .game-card, .game-grid, #game3dFrame, #practiceFrame { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, .forum-item-msg, .forum-item-name { -webkit-user-select: text; user-select: text; }
 #acctErr { color: #ff6b6b; font-size: 13px; min-height: 18px; margin-bottom: 6px; }
 </style>
 <style>body.in-frame .version-tag, body.in-frame .notice-board { display: none !important; }</style>
@@ -237,7 +244,9 @@ body { background: radial-gradient(ellipse at 52% -18%, #24395f 0, transparent 5
 <body>
 <div id="acctModal">
   <form class="acct-box" onsubmit="return acctSubmit(event)">
+    <button type="button" class="acct-close" aria-label="关闭" onclick="acctClose()">×</button>
     <h3 id="acctTitle">登录</h3>
+    <div id="acctHint"></div>
     <input id="acctUser" placeholder="用户名（任意）" maxlength="50" autocomplete="username">
     <input id="acctPass" type="password" placeholder="密码（任意）" maxlength="200">
     <label class="acct-show"><input type="checkbox" onchange="document.getElementById('acctPass').type=this.checked?'text':'password'"> 显示密码</label>
@@ -403,6 +412,7 @@ function openGame(name) {
 // ========== 打开联机炮台 ==========
 function openTurret() {
   showPage('turret-lobby');
+  acctNudge('注册后联机时使用固定昵称，别人无法冒用。也可以先关闭，以游客身份进入。');
   const roomMsg = document.getElementById('roomMsg');
   if (roomMsg) { roomMsg.textContent = ''; roomMsg.style.color = '#aaa'; }
 }
@@ -1631,7 +1641,8 @@ function acctRender() {
   if (fn) { fn.value = n || fn.value; fn.disabled = !!n; }
   if (pn && n) pn.value = n;
 }
-function acctOpen(mode) { acctMode = mode; acctLayout(); document.getElementById('acctModal').classList.add('open'); }
+function acctOpen(mode, hint) { acctMode = mode; acctLayout(); document.getElementById('acctHint').textContent = hint || ''; document.getElementById('acctModal').classList.add('open'); }
+document.getElementById('acctModal').addEventListener('click', (e) => { if (e.target.id === 'acctModal') acctClose(); });
 function acctClose() { document.getElementById('acctModal').classList.remove('open'); document.getElementById('acctErr').textContent = ''; }
 function acctToggle() { acctMode = acctMode === 'login' ? 'register' : 'login'; acctLayout(); }
 function acctLayout() {
@@ -1659,17 +1670,20 @@ async function acctSubmit(e) {
   return false;
 }
 function acctLogout() { localStorage.removeItem('acctToken'); localStorage.removeItem('acctName'); const fn = document.getElementById('forumName'); if (fn) fn.value = ''; acctRender(); acctRequire(); }
-// 未登录时强制弹出注册/登录，登录成功前无法关闭
-function acctRequire() { if (location.protocol !== 'file:' && !acctName()) acctOpen(acctMode); }
+// 游客可直接游玩；需要固定昵称/联机时才引导注册，且可随时关闭
+function acctRequire() {}
+function acctNudge(hint) {
+  if (location.protocol === 'file:' || acctName() || sessionStorage.getItem('acctNudged')) return;
+  sessionStorage.setItem('acctNudged', '1'); acctOpen('register', hint);
+}
 (async function acctInit() {
   acctRender();
   if (location.protocol === 'file:') return;
-  if (!acctToken()) { acctRequire(); return; }
+  if (!acctToken()) return;
   try { const r = await fetch('/api/me', { headers: acctHeaders() });
     if (r.ok) { localStorage.setItem('acctName', (await r.json()).username); } else if (r.status === 401) { localStorage.removeItem('acctToken'); localStorage.removeItem('acctName'); }
   } catch (e) {}
   acctRender();
-  acctRequire();
 })();
 </script>
 <script>// ========== 访问统计（在线人数 / 访问记录） ==========
