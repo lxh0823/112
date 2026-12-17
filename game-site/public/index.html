@@ -187,7 +187,7 @@ body { background: radial-gradient(ellipse at 52% -18%, #24395f 0, transparent 5
 .hub-eyebrow { color: #91acd0; font-size: 12px; letter-spacing: .16em; text-transform: uppercase; }
 .hub-title { color: #f2f6ff; font-size: clamp(36px, 5vw, 52px); line-height: 1.12; margin: 9px 0 12px; letter-spacing: -.03em; }
 .hub-intro { max-width: 720px; color: #9eacc2; font-size: 16px; line-height: 1.7; }
-.hub-status { position: absolute; right: 0; top: 10px; padding: 7px 13px; color: #a9d2ff; border: 1px solid #31527a; border-radius: 999px; background: #102542; font-size: 12px; }
+.hub-status { position: absolute; right: 0; top: 64px; padding: 7px 13px; color: #a9d2ff; border: 1px solid #31527a; border-radius: 999px; background: #102542; font-size: 12px; }
 .hub-section { margin-top: 34px; }
 .hub-section-head { display:flex; align-items: baseline; justify-content:space-between; gap:16px; margin-bottom:14px; }
 .hub-section-head h2 { margin:0; color:#e5edfa; font-size:21px; }
@@ -214,7 +214,8 @@ body { background: radial-gradient(ellipse at 52% -18%, #24395f 0, transparent 5
 .hub-note strong { color:#f2f6ff; }
 #lobby .changelog { max-width:none; margin:0; padding:0; background:none; border:0; color:#9eacc2; font-size:16px; text-align:left; }
 #lobby .games-grid { max-width:none; }
-@media(max-width:760px) { #lobby.hub {padding:32px 18px} .hub-status {position:static;display:inline-block;margin-top:16px} .hub-small-grid {grid-template-columns:repeat(2,minmax(0,1fr))} }
+@media(min-width:761px) { .hub-intro { padding-right: 190px; } }
+@media(max-width:760px) { body.in-lobby #topBar { position:static; justify-content:center; padding:60px 12px 0; } #lobby.hub {padding:18px 18px 32px} .hub-status {position:static;display:inline-block;margin-top:16px} .hub-small-grid {grid-template-columns:repeat(2,minmax(0,1fr))} }
 @media(max-width:520px) { .hub-grid,.hub-small-grid {grid-template-columns:1fr} .hub-section-head {display:block} .hub-section-head p {margin-top:4px} .hub-card {min-height:190px} }
 
 .acct-bar { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; color: #fff; margin: 16px 0 0 10px; vertical-align: top; }
@@ -237,7 +238,11 @@ html { -webkit-text-size-adjust: 100%; }
 body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 button, canvas, .hub, .game-card, .game-grid, #game3dFrame, #practiceFrame { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input, textarea, .forum-item-msg, .forum-item-name { -webkit-user-select: text; user-select: text; }
-#ptsBadge { display:inline-flex; align-items:center; gap:6px; margin:16px 0 0 10px; padding:7px 14px; border-radius:8px; background:rgba(20,20,40,.85); border:1px solid #f5c542; color:#ffd666; font-size:14px; cursor:pointer; vertical-align:top; }
+#topBar { position:fixed; top:58px; right:20px; z-index:90; display:none; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end; max-width:calc(100vw - 24px); }
+body.in-lobby #topBar { display:flex; }
+#topBar .acct-bar { margin:0; }
+#ptsBadge { display:inline-flex; align-items:center; gap:6px; padding:7px 14px; border-radius:8px; background:rgba(20,20,40,.85); border:1px solid #f5c542; color:#ffd666; font-size:14px; cursor:pointer; }
+#ptsBadge.on { background:#3a2f10; }
 #ptsBadge:hover { background:#3a2f10; }
 .pts-lock { position:relative; }
 .pts-tag { display:inline-block; margin-left:8px; padding:2px 8px; border-radius:999px; background:#3a2f10; border:1px solid #f5c542; color:#ffd666; font-size:12px; font-weight:700; white-space:nowrap; }
@@ -272,6 +277,7 @@ input, textarea, .forum-item-msg, .forum-item-name { -webkit-user-select: text; 
     <button class="acct-switch" type="button" id="acctSwitch" onclick="acctToggle()">没有账号？去注册</button>
   </form>
 </div>
+<div id="topBar"><span class="acct-bar" id="acctBar"></span><button type="button" id="ptsBadge" onclick="ptsModeClick()">⭐ 积分模式</button></div>
 <div id="ptsToast"></div>
 <div id="ptsShop"><div class="pts-box"><button class="pts-close" onclick="ptsShopClose()" aria-label="关闭">×</button><h3>积分商店</h3><p id="ptsShopHint"></p><div id="ptsShopList"></div></div></div>
 <div class="version-tag">V 4.0</div>
@@ -282,8 +288,7 @@ input, textarea, .forum-item-msg, .forum-item-name { -webkit-user-select: text; 
     <p class="hub-intro">进入联机炮台创建或加入房间，也可以直接玩大厅里的其他小游戏。页面保留原站联机与游戏功能。</p>
     <span class="hub-status">在线游戏大厅 · V4.0</span>
     <a class="hub-action" href="/GameHub-Setup-3.0.0.exe" download style="margin-top:16px;display:inline-block;text-decoration:none">🖥 下载 Windows 安装包</a>
-    <span class="acct-bar" id="acctBar"></span>
-    <button type="button" id="ptsBadge" onclick="ptsShopOpen()">⭐ <span id="ptsNum">0</span> 积分 · 商店</button>
+
   </header>
   <section class="hub-section">
     <div class="hub-section-head"><h2>本地游戏</h2><p>无需联网，直接开始</p></div>
@@ -407,6 +412,7 @@ input, textarea, .forum-item-msg, .forum-item-name { -webkit-user-select: text; 
 <script src="/socket.io/socket.io.js"></script>
 <script>// ========== 页面切换 ==========
 function showPage(pageId) {
+  document.body.classList.toggle('in-lobby', pageId === 'lobby');
   document.body.classList.toggle('in-frame', pageId === 'game3dPage');
   const pages = ['lobby', 'forum', 'turret-lobby', 'turret-game', 'gameArea', 'localPracticePage', 'game3dPage'];
   pages.forEach(p => {
@@ -474,7 +480,7 @@ function joinRoom() {
 
 // ========== 公告板（更新公告） ==========
 const NOTICE_DATA = [
-  '⭐ 积分系统上线！玩完一局赚积分，用积分解锁更多游戏（开局可玩：贪吃蛇、井字棋、炮台练习场）',
+  '⭐ 新增积分模式：点右上角“积分模式”开启，玩完一局赚积分，用积分解锁游戏（默认不开启，所有游戏照常可玩）',
   '✈️ V4.0 上线！新增《纸飞机守卫战》塔防游戏，3D 枪战改为无限子弹并支持长按连发',
   '🎉 V3.0 上线！大厅可安装为 App，新增 3D 枪战与霓虹跑者 3D',
   '🎉 V2.0 上线！联机炮台新增炮弹与转向，支持 2-4 人开房对战',
@@ -534,7 +540,14 @@ const PTS_GAMES = {
 const ptsKeyP = 'ptsBalance', ptsKeyO = 'ptsOwned';
 function ptsBal() { return parseInt(localStorage.getItem(ptsKeyP) || '0', 10) || 0; }
 function ptsOwnedList() { try { return JSON.parse(localStorage.getItem(ptsKeyO) || '[]'); } catch (e) { return []; } }
-function ptsHas(id) { const g = PTS_GAMES[id]; return !g || !!g.free || ptsOwnedList().includes(id); }
+const ptsKeyM = 'ptsMode';
+function ptsMode() { return localStorage.getItem(ptsKeyM) === '1'; }
+function ptsHas(id) { if (!ptsMode()) return true; const g = PTS_GAMES[id]; return !g || !!g.free || ptsOwnedList().includes(id); }
+function ptsSetMode(on) { localStorage.setItem(ptsKeyM, on ? '1' : '0'); ptsRefresh(); }
+function ptsModeClick() {
+  if (!ptsMode()) { ptsSetMode(true); ptsToast('积分模式已开启：开局只有贪吃蛇、井字棋、炮台练习场可玩，其余游戏用积分解锁'); }
+  else ptsShopOpen();
+}
 function ptsSet(n) { localStorage.setItem(ptsKeyP, String(Math.max(0, Math.floor(n)))); ptsRefresh(); }
 let ptsToastTimer = null;
 function ptsToast(msg) {
@@ -543,7 +556,7 @@ function ptsToast(msg) {
 }
 // 一局结束：dur 为本局秒数；太短的局不计分（防刷），winOnly 的游戏只有获胜才计分
 function ptsRound(id, score, won, dur) {
-  const g = PTS_GAMES[id]; if (!g || g.base == null) return;
+  const g = PTS_GAMES[id]; if (!g || g.base == null || !ptsMode()) return;
   if (dur < g.min) { ptsToast('本局时间太短，没有积分（至少 ' + g.min + ' 秒）'); return; }
   if (g.winOnly && !won) return;
   const pts = Math.min(g.cap, Math.floor(g.base + (score || 0) * g.k + (won && g.bonus ? g.bonus : 0)));
@@ -583,7 +596,7 @@ function ptsShopRender(focus) {
     return '<div class="pts-row"' + (id === focus ? ' style="background:#2a2410"' : '') + '><div class="pn">' + g.n + '<small>' + (has ? '已解锁' : g.price + ' 积分') + '</small></div>' +
       (has ? '<span class="own">已解锁</span>' : '<button type="button" ' + (bal < g.price ? 'disabled' : '') + ' onclick="ptsBuy(\'' + id + '\')">解锁</button>') + '</div>';
   });
-  document.getElementById('ptsShopList').innerHTML = rows.join('');
+  document.getElementById('ptsShopList').innerHTML = rows.join('') + '<div class="pts-row"><div class="pn">退出积分模式<small>回到所有游戏都能玩的普通模式，积分和解锁会保留</small></div><button type="button" onclick="ptsSetMode(false);ptsShopClose();ptsToast(\'已退出积分模式\')">退出</button></div>';
 }
 // 把大厅卡片标上锁与价格
 const PTS_CARD_MAP = [
@@ -596,11 +609,12 @@ function ptsCardId(el) {
   return null;
 }
 function ptsRefresh() {
-  const n = document.getElementById('ptsNum'); if (n) n.textContent = ptsBal();
+  const on = ptsMode(), bd = document.getElementById('ptsBadge');
+  if (bd) { bd.classList.toggle('on', on); bd.textContent = on ? '⭐ 积分模式 · ' + ptsBal() + ' 分' : '⭐ 积分模式'; }
   document.querySelectorAll('.hub-card[onclick], .hub-small-card[onclick]').forEach(el => {
     const id = ptsCardId(el); if (!id) return;
     el.querySelectorAll('.pts-tag').forEach(t => t.remove());
-    const locked = !ptsHas(id);
+    const locked = ptsMode() && !ptsHas(id);
     el.classList.toggle('pts-locked', locked);
     if (locked) {
       const tag = document.createElement('span'); tag.className = 'pts-tag'; tag.textContent = '🔒 ' + PTS_GAMES[id].price + ' 积分';
@@ -615,7 +629,9 @@ window.addEventListener('message', (e) => {
   const d = e.data;
   if (d && d.type === 'ptsRound' && typeof d.game === 'string') ptsRound(d.game, Number(d.score) || 0, !!d.win, Number(d.dur) || 0);
 });
+document.body.classList.add('in-lobby');
 document.addEventListener('DOMContentLoaded', ptsRefresh);
+ptsRefresh();
 document.getElementById('ptsShop').addEventListener('click', (e) => { if (e.target.id === 'ptsShop') ptsShopClose(); });
 </script>
 <script>// ========== 游戏管理器 ==========
