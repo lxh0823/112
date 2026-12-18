@@ -340,6 +340,7 @@ body.in-lobby #topBar { display:flex; }
 </div>
 <div id="game3dPage" class="page-hidden" style="min-height:100vh;background:#000">
   <button class="back-btn" type="button" onclick="exit3D()" style="z-index:300">← 返回大厅</button>
+  <div id="game3dLoading" style="display:none;position:fixed;inset:0;z-index:1;align-items:center;justify-content:center;flex-direction:column;gap:14px;color:#9fb4d3;font:16px sans-serif;pointer-events:none"><div style="width:42px;height:42px;border:4px solid #25324a;border-top-color:#5ac8fa;border-radius:50%;animation:g3spin .9s linear infinite"></div>游戏加载中…</div><style>@keyframes g3spin{to{transform:rotate(360deg)}}</style>
   <iframe id="game3dFrame" title="3D 游戏" allow="fullscreen; pointer-lock" style="display:block;width:100%;height:100vh;border:0;background:#000"></iframe>
 </div>
 <div id="localPracticePage" class="page-hidden" style="min-height:100vh;background:#080d1a">
@@ -630,6 +631,10 @@ window.addEventListener('message', (e) => {
   if (d && d.type === 'ptsRound' && typeof d.game === 'string') ptsRound(d.game, Number(d.score) || 0, !!d.win, Number(d.dur) || 0);
 });
 document.body.classList.add('in-lobby');
+document.addEventListener('pointerover', (e) => {
+  const t = e.target.closest && e.target.closest('[onclick*="/plants/"]');
+  if (t && !window.__plantsPrefetch) { window.__plantsPrefetch = 1; const l = document.createElement('link'); l.rel = 'prefetch'; l.href = '/plants/'; document.head.appendChild(l); }
+}, { passive: true });
 document.addEventListener('DOMContentLoaded', ptsRefresh);
 ptsRefresh();
 document.getElementById('ptsShop').addEventListener('click', (e) => { if (e.target.id === 'ptsShop') ptsShopClose(); });
@@ -1965,7 +1970,9 @@ function open3D(name) {
   if (!ptsHas(pid)) { ptsShopOpen(pid); return; }
   showPage('game3dPage');
   const fr = document.getElementById('game3dFrame');
-  fr.onload = () => { try { fr.focus(); fr.contentWindow.focus(); } catch (e) {} };
+  const ld = document.getElementById('game3dLoading');
+  if (ld) ld.style.display = 'flex';
+  fr.onload = () => { if (ld) ld.style.display = 'none'; try { fr.focus(); fr.contentWindow.focus(); } catch (e) {} };
   fr.src = name.startsWith('/') ? name : '/3d-' + name + '/index.html';
 }
 function exit3D() {
