@@ -1964,7 +1964,9 @@ function open3D(name) {
   const pid = name === '/plants/' ? 'plants' : name === 'shooter' ? 'shooter3d' : 'runner3d';
   if (!ptsHas(pid)) { ptsShopOpen(pid); return; }
   showPage('game3dPage');
-  document.getElementById('game3dFrame').src = name.startsWith('/') ? name : '/3d-' + name + '/index.html';
+  const fr = document.getElementById('game3dFrame');
+  fr.onload = () => { try { fr.focus(); fr.contentWindow.focus(); } catch (e) {} };
+  fr.src = name.startsWith('/') ? name : '/3d-' + name + '/index.html';
 }
 function exit3D() {
   const f = document.getElementById('game3dFrame');
