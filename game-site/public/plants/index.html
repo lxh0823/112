@@ -124,7 +124,7 @@ if(target){u.fire-=dt;if(u.fire<=0){fire(u,target);if(ULTS[u.id]&&!(u.ult>0)&&!(
         if(s.kind==='arc'){const nearby=zombies.filter(other=>other!==z&&other.hp>0&&Math.abs(other.r-z.r)<=1&&Math.hypot(other.x-z.x,other.y-z.y)<175).slice(0,2);nearby.forEach(other=>{const x1=z.x,y1=z.y;other.hp-=Math.round(s.damage*.52);other.flash=.25;zapLines.push({x1,y1,x2:other.x,y2:other.y,life:.2,max:.2});particlesBurst(other.x,other.y,'#fff88b',8,.75);if(other.hp<=0)defeatZombie(other)})}
       }
     });shots=shots.filter(s=>s.life>0&&s.x<W+40&&s.y>-30&&s.y<H+30);zombies=zombies.filter(z=>z.hp>0);
-    orbs.forEach(o=>{o.y+=o.vy*dt;o.vy+=20*dt;o.life-=dt;o.pulse+=dt*5});orbs=orbs.filter(o=>o.life>0);
+    orbs.forEach(o=>{o.y+=o.vy*dt;o.vy+=20*dt;o.life-=dt;o.pulse+=dt*5;o.age=(o.age||0)+dt});const got=orbs.filter(o=>o.age>.7);if(got.length){got.forEach(o=>{energy+=o.value;addFloater(o.x,o.y-18,`+${o.value} ⚡`,'#ffe879');particlesBurst(o.x,o.y,'#ffe36b',10,1)});updateHud()}orbs=orbs.filter(o=>o.life>0&&!(o.age>.7));
     particles.forEach(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=Math.pow(.13,dt);p.vy=p.vy*Math.pow(.16,dt)+35*dt;p.life-=dt});particles=particles.filter(p=>p.life>0);fusionRings.forEach(r=>r.life-=dt);fusionRings=fusionRings.filter(r=>r.life>0);zapLines.forEach(l=>l.life-=dt);zapLines=zapLines.filter(l=>l.life>0);floaters.forEach(f=>{f.y-=28*dt;f.life-=dt});floaters=floaters.filter(f=>f.life>0);
     if(spawned>=spawnGoal&&zombies.length===0){if(wave>=cfg().waves){endGame(true)}else{waveTimer-=dt;if(waveTimer<=0){energy+=35;spawnOrb(W/2,100,35);waveTimer=2.5;newWave()}}}updateHud();if(frame%12===0)refreshHand();
   }
